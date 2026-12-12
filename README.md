@@ -2,9 +2,8 @@
 
 Submit a business idea. Five AI expert investors debate whether it works.
 
-This is **v2**: a small Express server that serves the static UI and proxies
-chat requests to OpenRouter, so your API key stays on the server. The original
-single-file version lives on the `v1` branch.
+A small Express server that serves the static UI and proxies chat requests to
+OpenRouter, so your API key stays on the server.
 
 ## Requirements
 
@@ -40,8 +39,3 @@ curl -s localhost:3000/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"model":"anthropic/claude-sonnet-4","messages":[{"role":"user","content":"hi"}]}'
 ```
-
-## History
-
-- `main` — this Express version
-- `v1` — earlier single-file build (served as a static page)
