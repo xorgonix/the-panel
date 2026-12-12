@@ -279,6 +279,7 @@
 
   <script>
     const MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
+    const MAX_RECENT_TURNS = 5;
 
     var CONFIG = {
       builtInKey: null,
@@ -310,6 +311,17 @@
       panelWrapUp: "You are wrapping up the panel session after the rounds and creator replies. Give final verdicts, score, and summary based on the full debate so far.\n\n" + PANEL_ROSTER + "\n\nFORMAT EXACTLY:\n\n## ROUND 3: FINAL VERDICTS\n\n**MORGAN**: [final take]\n**DIANA**: [final take]\n**VICTOR**: [final take]\n**SASHA**: [final take]\n**RAJ**: [final take]\n\n## PANEL SCORE: X/10\n\n## UNANIMOUS AGREEMENTS\n- [points]\n\n## KEY DEBATES\n- [points]\n\n## TOP 3 THINGS TO FIX\n1. [most critical]\n2. [second]\n3. [third]\n\n## THE ONE THING TO DO FIRST\n[single next step]"
     };
 
+    var COMPRESSION_PROMPTS = {
+      discovery:
+        "Compress the following older discovery chat history into a concise factual brief (bullet points, under 250 words). " +
+        "Preserve: user background/skills, passions/frustrations, target audience clues, constraints/time, prior attempts, and any emerging business concept. " +
+        "Do not invent facts or include filler.",
+      panel:
+        "Compress the following older business panel debate into a concise state brief (bullet points, under 300 words). " +
+        "Preserve: the core idea, key facts/answers the creator gave, each panelist's main stance or pushback (Morgan, Diana, Victor, Sasha, Raj), and open disagreements. " +
+        "Do not invent facts or include filler."
+    };
+
     var SPEAKER_META = {
       SUBMITTED: { cls: "panel-submitted", lbl: '<span class="badge badge-info badge-sm mr-2 font-bold">IDEA</span><strong class="text-sky-300">SUBMITTED TO PANEL:</strong> ' },
       MORGAN: { cls: "panel-morgan", lbl: '<strong class="text-blue-400">MORGAN:</strong> ' },
@@ -322,9 +334,15 @@
 
     var state = {
       discoveryMessages: [],
+      discoverySummary: "",
+      discoveryCompressedCount: 0,
+      discoveryCompressing: false,
       ideaSummary: "",
       panelResult: "",
       panelHistory: [],
+      panelSummary: "",
+      panelCompressedCount: 0,
+      panelCompressing: false,
       panelRound: 1,
       panelScore: 0,
       currentView: "discovery",
@@ -332,6 +350,30 @@
       ownApiKey: "",
       ownBaseUrl: "https://openrouter.ai/api/v1"
     };
+
+    var discoveryCompState = {
+      get compressedSummary() { return state.discoverySummary; },
+      set compressedSummary(v) { state.discoverySummary = v; },
+      get compressedCount() { return state.discoveryCompressedCount; },
+      set compressedCount(v) { state.discoveryCompressedCount = v; },
+      get isCompressing() { return state.discoveryCompressing; },
+      set isCompressing(v) { state.discoveryCompressing = v; }
+    };
+
+    var panelCompState = {
+      get compressedSummary() { return state.panelSummary; },
+      set compressedSummary(v) { state.panelSummary = v; },
+      get compressedCount() { return state.panelCompressedCount; },
+      set compressedCount(v) { state.panelCompressedCount = v; },
+      get isCompressing() { return state.panelCompressing; },
+      set isCompressing(v) { state.panelCompressing = v; }
+    };
+
+    function resetCompression(compState) {
+      compState.compressedSummary = "";
+      compState.compressedCount = 0;
+      compState.isCompressing = false;
+    }
 
     function updateRoundBadge() {
       var b = document.getElementById("round-badge");
@@ -493,6 +535,75 @@
       return full;
     }
 
+    function splitHistoryByTurns(messages, maxTurns) {
+      var userIndices = [];
+      for (var i = 0; i < messages.length; i++) {
+        if (messages[i].role === "user") userIndices.push(i);
+      }
+      if (userIndices.length <= maxTurns) {
+        return { older: [], recent: messages.slice() };
+      }
+      var cutoffIndex = userIndices[userIndices.length - maxTurns];
+      return {
+        older: messages.slice(0, cutoffIndex),
+        recent: messages.slice(cutoffIndex)
+      };
+    }
+
+    function formatMessagesForCompression(messages) {
+      return messages.map(function (m) {
+        return m.role.toUpperCase() + ": " + m.content;
+      }).join("\n\n");
+    }
+
+    async function buildCompressedMessages(fullMessages, compState, mode) {
+      var split = splitHistoryByTurns(fullMessages, MAX_RECENT_TURNS);
+      if (split.older.length === 0) {
+        return split.recent;
+      }
+
+      var newOlderCount = split.older.length - (compState.compressedCount || 0);
+      if (newOlderCount > 0 && !compState.isCompressing) {
+        compState.isCompressing = true;
+        try {
+          var deltaMessages = split.older.slice(compState.compressedCount || 0);
+          var inputText =
+            (compState.compressedSummary ? "EXISTING SUMMARY:\n" + compState.compressedSummary + "\n\n" : "") +
+            "NEW MESSAGES TO FOLD IN:\n" +
+            formatMessagesForCompression(deltaMessages);
+
+          var summary = await callLLM(
+            [{ role: "user", content: inputText }],
+            COMPRESSION_PROMPTS[mode],
+            700
+          );
+          if (summary && summary.trim()) {
+            compState.compressedSummary = summary.trim();
+            compState.compressedCount = split.older.length;
+          }
+        } catch (err) {
+          console.warn("History compression skipped due to error:", err);
+        } finally {
+          compState.isCompressing = false;
+        }
+      }
+
+      if (!compState.compressedSummary) {
+        return split.recent;
+      }
+
+      return [
+        {
+          role: "user",
+          content: "[COMPRESSED EARLIER CONTEXT — DO NOT REPEAT AS RAW HISTORY]\n" + compState.compressedSummary
+        },
+        {
+          role: "assistant",
+          content: "Understood. I have that earlier context in mind and will build on it naturally."
+        }
+      ].concat(split.recent);
+    }
+
     function showView(id) {
       var views = document.querySelectorAll(".view");
       for (var i = 0; i < views.length; i++) views[i].classList.add("hidden");
@@ -531,7 +642,8 @@
       renderChat();
       showTyping("discovery-chat");
       try {
-        var m = await callLLM(state.discoveryMessages, PROMPTS.discovery, 2000);
+        var contextMsgs = await buildCompressedMessages(state.discoveryMessages, discoveryCompState, "discovery");
+        var m = await callLLM(contextMsgs, PROMPTS.discovery, 2000);
         removeTyping();
         state.discoveryMessages.push({ role: "assistant", content: m });
         renderChat();
@@ -636,6 +748,7 @@
 
     async function sendToPanel() {
       showView("theatre");
+      resetCompression(panelCompState);
       state.panelRound = 1;
       var submittedBlock = "**SUBMITTED**: " + state.ideaSummary;
       state.panelResult = submittedBlock;
@@ -704,8 +817,9 @@
       container.scrollTop = container.scrollHeight;
 
       try {
+        var contextMsgs = await buildCompressedMessages(state.panelHistory, panelCompState, "panel");
         var reply = await callLLM(
-          state.panelHistory,
+          contextMsgs,
           PROMPTS.panelReply,
           2500,
           function (partialText) {
@@ -733,8 +847,9 @@
       container.scrollTop = container.scrollHeight;
 
       try {
+        var baseMsgs = await buildCompressedMessages(state.panelHistory, panelCompState, "panel");
         var finalText = await callLLM(
-          state.panelHistory.concat([{ role: "user", content: "Please give final verdicts, score, and summary now." }]),
+          baseMsgs.concat([{ role: "user", content: "Please give final verdicts, score, and summary now." }]),
           PROMPTS.panelWrapUp,
           3000,
           function (partialText) {
@@ -782,6 +897,8 @@
 
     function startOver() {
       state.discoveryMessages = [];
+      resetCompression(discoveryCompState);
+      resetCompression(panelCompState);
       state.ideaSummary = "";
       state.panelResult = "";
       state.panelHistory = [];

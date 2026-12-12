@@ -29,10 +29,9 @@ app.post('/api/chat', async (req, res) => {
   if (!modelToUse) return res.status(400).json({ error: { message: 'Missing model in request body' } });
 
   const temperature = req.body.temperature != null ? req.body.temperature : 0.85;
-  const maxTokens = req.body.max_tokens != null ? req.body.max_tokens : 3000;
+  const maxTokens = req.body.max_tokens != null ? req.body.max_tokens : 32000;
   const shouldStream = Boolean(req.body.stream);
 
-  console.log('-------------------------------------------------------------');
   console.log('=== LLM REQUEST BODY ===');
   console.log(JSON.stringify({
     model: modelToUse,
