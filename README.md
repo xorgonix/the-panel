@@ -13,8 +13,19 @@ OpenRouter, so your API key stays on the server.
 
 ```bash
 npm install
+cp .env.example .env   # then put your OpenRouter key in .env
+npm run start:local    # loads .env (Node >= 20.6)
+```
+
+Or pass the key inline instead:
+
+```bash
 OPENROUTER_KEY=sk-or-... npm start
 ```
+
+`npm start` is intentionally plain (no `.env`), because that's what Bonto runs;
+there the key comes from the app's environment variables. `.env` is gitignored
+and never deployed.
 
 Then open http://localhost:3000
 
