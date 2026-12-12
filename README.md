@@ -18,6 +18,21 @@ OPENROUTER_KEY=sk-or-... npm start
 
 Then open http://localhost:3000
 
+## Deploying to Bonto
+
+GitHub is the source of truth. The Bonto app repo has its own, unrelated Git
+history, so Bonto's "Git Pull" button cannot fast-forward it — deploy from a
+checkout instead:
+
+```bash
+./scripts/deploy-bonto.sh
+```
+
+Requires the Bonto CLI (`npm install -g @sidequestvr/bonto`) and `bonto auth
+login`. The script uploads tracked files, deletes files that no longer exist
+locally, and restarts the app. `.git`, `node_modules`, and dotfiles are never
+touched on the remote.
+
 ## Configuration
 
 | Variable         | Purpose                                              |
