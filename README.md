@@ -30,8 +30,18 @@ checkout instead:
 
 Requires the Bonto CLI (`npm install -g @sidequestvr/bonto`) and `bonto auth
 login`. The script uploads tracked files, deletes files that no longer exist
-locally, and restarts the app. `.git`, `node_modules`, and dotfiles are never
-touched on the remote.
+locally, and restarts the app. `.git`, `node_modules`, dotfiles, and lockfiles
+are never touched on the remote.
+
+If you edit in Bonto's browser editor and want those changes locally, run:
+
+```bash
+./scripts/pull-bonto.sh          # update changed files
+./scripts/pull-bonto.sh --prune  # also remove tracked files gone from the app
+```
+
+It only reads text files (`bonto files read` returns line-numbered content,
+which the script strips); binaries are reported and skipped.
 
 ## Configuration
 
