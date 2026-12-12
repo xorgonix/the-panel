@@ -34,12 +34,12 @@ is_protected() {
 # Dev-only files that shouldn't ship to the app.
 is_excluded() {
   case "$1" in
-    .gitignore|scripts/deploy-bonto.sh) return 0 ;;
+    .gitignore|scripts/*) return 0 ;;
   esac
   return 1
 }
 
-mapfile -t FILES < <(git ls-files | grep -vE '^(\.gitignore|scripts/deploy-bonto\.sh)$' || true)
+mapfile -t FILES < <(git ls-files | grep -vE '^(\.gitignore|scripts/)' || true)
 
 if [ "${#FILES[@]}" -eq 0 ]; then
   echo "No tracked files to deploy." >&2
